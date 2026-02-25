@@ -1,0 +1,36 @@
+services:
+  # 后端：Spring Boot 应用（使用本地构建的 JAR）
+  backend:
+    build:
+      context: .
+      dockerfile: todo-backend/Dockerfile
+    container_name: todo-backend
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./todo-backend/target/todo-backend-1.0.0.jar:/app/app.jar:ro
+      - ./todo-backend/data:/app/data
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    networks:
+      - todo-network
+    restart: unless-stopped
+
+  # 前端：Nginx 静态文件服务器
+  frontend:
+    image: nginx:alpine
+    container_name: todo-frontend
+    ports:
+      - "80:80"
+    volumes:
+      - ./todo-frontend/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./todo-frontend/:/usr/share/nginx/html:ro
+    depends_on:
+      - backend
+    networks:
+      - todo-network
+    restart: unless-stopped
+
+networks:
+  todo-network:
+    driver: bridge

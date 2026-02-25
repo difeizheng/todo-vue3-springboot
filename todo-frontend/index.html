@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Vue3 TodoList</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { min-height: 100vh; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); font-family: sans-serif; padding: 40px 20px; }
+    .container { max-width: 800px; margin: 0 auto; }
+    .header { text-align: center; color: white; margin-bottom: 30px; }
+    .header h1 { font-size: 32px; margin-bottom: 10px; }
+    .todo-card { width: 100%; padding: 24px; border-radius: 14px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,0.1); }
+    .title { margin: 0 0 16px; font-size: 24px; }
+    .add-row { display: flex; gap: 10px; margin-bottom: 12px; }
+    .todo-input { flex: 1; border: 1px solid #ddd; border-radius: 10px; padding: 10px; font-size: 14px; }
+    .add-btn, .delete-btn { border: 0; border-radius: 10px; padding: 8px 16px; color: #fff; cursor: pointer; }
+    .add-btn { background: #2563eb; }
+    .delete-btn { background: #ef4444; }
+    .status-bar { display: flex; justify-content: space-between; margin-bottom: 12px; color: #666; font-size: 14px; }
+    .todo-list { list-style: none; }
+    .todo-item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eee; }
+    .todo-item:last-child { border-bottom: none; }
+    .todo-text { padding: 6px 0; }
+    .done .todo-text { color: #999; text-decoration: line-through; }
+    .empty { text-align: center; color: #999; padding: 20px; }
+    .error { margin-top: 16px; padding: 12px; background: #fee; border: 1px solid #fcc; border-radius: 8px; color: #c00; display: flex; justify-content: space-between; }
+    .error button { background: #c00; color: #fff; border: 0; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header"><h1>Todo List</h1><p>Vue3 + Spring Boot</p></div>
+    <div id="app">
+      <div class="todo-card">
+        <h2 class="title">My Tasks</h2>
+        <div class="add-row">
+          <input v-model="newTodo" class="todo-input" placeholder="Add a new task..." @keyup.enter="addTodo"/>
+          <button class="add-btn" @click="addTodo" :disabled="loading">{{loading?'Adding...':'Add'}}</button>
+        </div>
+        <div class="status-bar"><span>Remaining: {{remainingCount}}</span><span>Total: {{todos.length}}</span></div>
+        <ul class="todo-list" v-if="todos.length">
+          <li v-for="todo in todos" :key="todo.id" class="todo-item" :class="{done:todo.completed}">
+            <input type="checkbox" :checked="todo.completed" @change="toggleTodo(todo)"/>
+            <span class="todo-text">{{todo.text}}</span>
+            <button class="delete-btn" @click="removeTodo(todo)">Delete</button>
+          </li>
+        </ul>
+        <p v-else class="empty">No tasks yet. Add one above!</p>
+        <div v-if="error" class="error"><span>{{error}}</span><button @click="loadTodos">Retry</button></div>
+      </div>
+    </div>
+  </div>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script>
+    const {createApp,ref,computed,onMounted} = Vue
+    createApp({
+      setup() {
+        const API_BASE = 'http://localhost:8081/api/todos'
+        const newTodo = ref('')
+        const todos = ref([])
+        const loading = ref(false)
+        const error = ref('')
+        async function loadTodos() {
+          loading.value = true
+          error.value = ''
+          try {
+            const r = await fetch(API_BASE)
+            if(!r.ok) throw new Error('Failed')
+            todos.value = await r.json()
+          } catch(e) { error.value = 'Failed to load. Is backend running?' }
+          finally { loading.value = false }
+        }
+        async function addTodo() {
+          const text = newTodo.value.trim()
+          if(!text) return
+          loading.value = true
+          try {
+            const r = await fetch(API_BASE, {
+              method:'POST', headers:{'Content-Type':'application/json'},
+              body: JSON.stringify({text, completed:false})
+            })
+            if(!r.ok) throw new Error()
+            todos.value.unshift(await r.json())
+            newTodo.value = ''
+          } catch(e) { error.value = 'Failed to add' }
+          finally { loading.value = false }
+        }
+        async function toggleTodo(todo) {
+          try {
+            await fetch(`${API_BASE}/${todo.id}`, {
+              method:'PUT', headers:{'Content-Type':'application/json'},
+              body: JSON.stringify({text:todo.text, completed:!todo.completed})
+            })
+            todo.completed = !todo.completed
+          } catch(e) { error.value = 'Failed to update' }
+        }
+        async function removeTodo(todo) {
+          try {
+            await fetch(`${API_BASE}/${todo.id}`, {method:'DELETE'})
+            todos.value = todos.value.filter(t=>t.id!==todo.id)
+          } catch(e) { error.value = 'Failed to delete' }
+        }
+        const remainingCount = computed(()=>todos.value.filter(t=>!t.completed).length)
+        onMounted(loadTodos)
+        return {newTodo,todos,loading,error,remainingCount,loadTodos,addTodo,toggleTodo,removeTodo}
+      }
+    }).mount('#app')
+  </script>
+</body>
+</html>
